@@ -1,0 +1,18 @@
+# Device certificates and keys - never commit
+certs/
+*.pem
+*.key
+*.crt
+
+# Local environment and secrets
+.venv/
+.env
+__pycache__/
+*.pyc
+
+# Data (download from UCI instead - see README)
+*.csv
+*.zip
+
+# macOS
+.DS_Store
