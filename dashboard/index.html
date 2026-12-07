@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Factory Energy Monitor</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f4; --card: #ffffff; --ink: #1d2320; --muted: #66706a;
+    --line: #e2e5e1; --accent: #0f6e56; --accent-soft: #e1f5ee;
+    --warn: #b3541e; --warn-soft: #fbece4; --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #121614; --card: #1b201d; --ink: #e8ebe8; --muted: #9aa39d;
+      --line: #2c332f; --accent: #5dcaa5; --accent-soft: #163a2f;
+      --warn: #f0997b; --warn-soft: #3a2219;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.55 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 28px 16px 48px; }
+  header h1 { margin: 0; font-size: 26px; font-weight: 650; letter-spacing: -0.01em; }
+  header p { margin: 4px 0 0; color: var(--muted); }
+  .grid { display: grid; gap: 16px; }
+  .kpis { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin: 24px 0 16px; }
+  .two { grid-template-columns: 1fr; }
+  @media (min-width: 860px) { .two { grid-template-columns: 3fr 2fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; }
+  .card h2 { margin: 0 0 12px; font-size: 16px; font-weight: 620; }
+  .card .sub { color: var(--muted); font-size: 13px; margin: -8px 0 12px; }
+  .kpi .label { color: var(--muted); font-size: 13px; }
+  .kpi .value { font-size: 26px; font-weight: 650; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .kpi .note { color: var(--muted); font-size: 12px; }
+  .kpi.hero { background: var(--accent-soft); border-color: transparent; }
+  .kpi.hero .value, .kpi.hero .label { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 7px 4px; border-bottom: 1px solid var(--line); font-size: 14px; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  tfoot td { font-weight: 620; border-bottom: none; }
+  .bar { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; margin: 4px 0 12px; }
+  .bar span { display: block; height: 100%; background: var(--warn); }
+  .rule { display: flex; justify-content: space-between; font-size: 14px; }
+  .tag { display: inline-block; font-size: 11px; padding: 1px 7px; border-radius: 10px;
+         background: var(--warn-soft); color: var(--warn); margin-right: 4px; }
+  .report { white-space: pre-wrap; font-size: 14px; margin: 0; }
+  .chart-box { position: relative; height: 300px; }
+  textarea { width: 100%; min-height: 70px; resize: vertical; padding: 10px 12px; border-radius: 8px;
+             border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+           color: var(--ink); padding: 6px 12px; cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 8px 18px; }
+  button:disabled { opacity: 0.55; cursor: wait; }
+  .chip { font-size: 13px; }
+  .answer { margin-top: 14px; white-space: pre-wrap; }
+  .error { color: var(--warn); }
+  details { margin-top: 10px; font-size: 13px; color: var(--muted); }
+  pre.sql { white-space: pre-wrap; background: var(--bg); padding: 10px; border-radius: 8px; overflow-x: auto; }
+  .muted { color: var(--muted); }
+  footer { margin-top: 28px; color: var(--muted); font-size: 13px; }
+  .loading { color: var(--muted); padding: 40px 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Factory Energy &amp; Carbon Monitor</h1>
+    <p>Steel plant meter data (2018) priced on a 2026 UK time-of-use business tariff &middot; serverless on AWS with Claude on Amazon Bedrock</p>
+  </header>
+
+  <div id="loading" class="loading">Loading dashboard&hellip;</div>
+
+  <div id="content" hidden>
+    <section class="grid kpis">
+      <div class="card kpi hero">
+        <div class="label">Potential savings identified, up to</div>
+        <div class="value" id="k-save"></div>
+        <div class="note" id="k-save-note"></div>
+      </div>
+      <div class="card kpi"><div class="label">Annual electricity cost</div><div class="value" id="k-cost"></div><div class="note" id="k-rate"></div></div>
+      <div class="card kpi"><div class="label">Energy used</div><div class="value" id="k-kwh"></div><div class="note" id="k-peak"></div></div>
+      <div class="card kpi"><div class="label">Carbon (UK grid factor)</div><div class="value" id="k-co2"></div><div class="note">0.131 kg CO&#8322;e per kWh</div></div>
+    </section>
+
+    <section class="grid two">
+      <div class="card">
+        <h2>Monthly electricity cost</h2>
+        <div class="chart-box"><canvas id="chart"></canvas></div>
+      </div>
+      <div class="card">
+        <h2>Where the savings are</h2>
+        <p class="sub">Up to, if all flagged usage were avoidable or shiftable</p>
+        <div id="rules"></div>
+        <h2 style="margin-top:16px">Top waste days</h2>
+        <table>
+          <thead><tr><th>Day</th><th>Rule</th><th class="num">kWh</th><th class="num">Saving</th></tr></thead>
+          <tbody id="top-days"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="grid two" style="margin-top:16px">
+      <div class="card">
+        <h2>Latest AI weekly report</h2>
+        <p class="sub" id="report-week"></p>
+        <p class="report" id="report-text"></p>
+      </div>
+      <div class="card">
+        <h2>Next week's forecast</h2>
+        <p class="sub" id="fc-sub"></p>
+        <table>
+          <thead><tr><th>Day</th><th class="num">kWh</th><th class="num">Cost</th></tr></thead>
+          <tbody id="fc-days"></tbody>
+          <tfoot><tr><td>Week</td><td class="num" id="fc-kwh"></td><td class="num" id="fc-cost"></td></tr></tfoot>
+        </table>
+      </div>
+    </section>
+
+    <section class="card" style="margin-top:16px">
+      <h2>Ask the AI about this plant's energy</h2>
+      <p class="sub">Claude writes the SQL, Athena runs it, Claude explains the result. Read-only and rate-limited.</p>
+      <textarea id="q" maxlength="500" placeholder="For example: Which weekend in 2018 used the most electricity?"></textarea>
+      <div class="row">
+        <button class="primary" id="ask">Ask</button>
+        <button class="chip" data-q="Which month in 2018 had the lowest electricity cost?">Cheapest month</button>
+        <button class="chip" data-q="How much did weekends cost in total in 2018?">Weekend cost</button>
+        <button class="chip" data-q="Why did the week of 10 December 2018 cost more than the week before?">Why was 10 Dec week dearer?</button>
+      </div>
+      <div class="answer" id="answer"></div>
+      <details id="sql-box" hidden><summary>Show the SQL Claude wrote</summary><pre class="sql" id="sql"></pre></details>
+    </section>
+  </div>
+
+  <footer>
+    Built with AWS IoT Core, Lambda, S3, Glue, Athena, EventBridge Scheduler, SNS, API Gateway and Amazon Bedrock (Claude Haiku).
+    <span id="generated"></span>
+  </footer>
+</div>
+
+<script>
+// Paste your API Gateway Invoke URL here (no trailing slash)
+const API_URL = "PASTE-YOUR-INVOKE-URL-HERE";
+
+const gbp = (v, d = 0) => "£" + Number(v).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const num = (v, d = 0) => Number(v).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const $ = (id) => document.getElementById(id);
+const fmtDate = (s) => new Date(s + "T00:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+
+function cell(row, text, cls) {
+  const td = document.createElement("td");
+  td.textContent = text;
+  if (cls) td.className = cls;
+  row.appendChild(td);
+}
+
+async function loadDashboard() {
+  try {
+    const res = await fetch(API_URL + "/dashboard");
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    render(await res.json());
+  } catch (err) {
+    $("loading").textContent = "Could not load the dashboard (" + err.message + "). Check API_URL and the API's CORS settings.";
+    $("loading").classList.add("error");
+  }
+}
+
+function render(d) {
+  const y = d.year, s = d.potential_savings;
+  $("k-save").textContent = gbp(s.total_gbp) + "/yr";
+  $("k-save-note").textContent = num(s.total_gbp / y.cost_gbp * 100, 1) + "% of the bill, across " + s.days_flagged + " flagged days";
+  $("k-cost").textContent = gbp(y.cost_gbp);
+  $("k-rate").textContent = "Blended " + num(y.blended_p_per_kwh, 1) + "p per kWh";
+  $("k-kwh").textContent = num(y.kwh / 1000, 1) + " MWh";
+  $("k-peak").textContent = num(y.peak_share_pct, 0) + "% used in the 16:00–19:00 peak";
+  $("k-co2").textContent = num(y.co2_tonnes, 1) + " t";
+
+  // Savings by rule
+  const rules = $("rules");
+  const maxRule = Math.max(...Object.values(s.by_rule_gbp), 1);
+  for (const [name, val] of Object.entries(s.by_rule_gbp)) {
+    const wrap = document.createElement("div");
+    const top = document.createElement("div");
+    top.className = "rule";
+    const a = document.createElement("span"); a.textContent = name[0].toUpperCase() + name.slice(1);
+    const b = document.createElement("strong"); b.textContent = gbp(val);
+    top.append(a, b);
+    const bar = document.createElement("div"); bar.className = "bar";
+    const fill = document.createElement("span"); fill.style.width = (val / maxRule * 100) + "%";
+    bar.appendChild(fill);
+    wrap.append(top, bar);
+    rules.appendChild(wrap);
+  }
+
+  // Top waste days
+  for (const t of s.top_days) {
+    const tr = document.createElement("tr");
+    cell(tr, t.day);
+    const td = document.createElement("td");
+    for (const r of t.rules) { const g = document.createElement("span"); g.className = "tag"; g.textContent = r; td.appendChild(g); }
+    tr.appendChild(td);
+    cell(tr, num(t.kwh), "num");
+    cell(tr, gbp(t.saving_gbp, 2), "num");
+    $("top-days").appendChild(tr);
+  }
+
+  // Monthly chart
+  const css = getComputedStyle(document.documentElement);
+  const months = d.monthly.map(m => new Date(m.month + "-01T00:00:00").toLocaleDateString("en-GB", { month: "short" }));
+  if (!window.Chart) {
+    $("chart").parentElement.textContent = "Chart library could not load.";
+  } else new Chart($("chart"), {
+    type: "bar",
+    data: { labels: months, datasets: [{ data: d.monthly.map(m => m.cost_gbp),
+            backgroundColor: css.getPropertyValue("--accent").trim(), borderRadius: 4 }] },
+    options: {
+      maintainAspectRatio: false,
+      plugins: { legend: { display: false },
+        tooltip: { callbacks: { label: (c) => gbp(c.raw) + "  ·  " + num(d.monthly[c.dataIndex].kwh) + " kWh" } } },
+      scales: {
+        y: { ticks: { callback: (v) => "£" + v / 1000 + "k", color: css.getPropertyValue("--muted").trim() },
+             grid: { color: css.getPropertyValue("--line").trim() } },
+        x: { ticks: { color: css.getPropertyValue("--muted").trim() }, grid: { display: false } }
+      }
+    }
+  });
+
+  // Latest weekly report
+  if (d.latest_report) {
+    $("report-week").textContent = d.latest_report.facts.week;
+    $("report-text").textContent = d.latest_report.report;
+  } else {
+    $("report-text").textContent = "No weekly report yet.";
+  }
+
+  // Forecast
+  const f = d.latest_forecast;
+  if (f) {
+    $("fc-sub").textContent = fmtDate(f.week_start) + " to " + fmtDate(f.week_end) +
+      " · linear model, typical daily error ±" + num(f.model_test_mae_kwh) + " kWh";
+    for (const day of f.days) {
+      const tr = document.createElement("tr");
+      cell(tr, fmtDate(day.date));
+      cell(tr, num(day.forecast_kwh), "num");
+      cell(tr, gbp(day.forecast_cost_gbp), "num");
+      $("fc-days").appendChild(tr);
+    }
+    $("fc-kwh").textContent = num(f.forecast_week_kwh);
+    $("fc-cost").textContent = gbp(f.forecast_week_cost_gbp);
+  }
+
+  $("generated").textContent = "Data generated " + new Date(d.generated_at).toLocaleString("en-GB") + ".";
+  $("loading").hidden = true;
+  $("content").hidden = false;
+}
+
+async function ask() {
+  const question = $("q").value.trim();
+  const answer = $("answer");
+  answer.classList.remove("error");
+  if (!question) { answer.textContent = "Type a question first."; answer.classList.add("error"); return; }
+  $("ask").disabled = true;
+  $("sql-box").hidden = true;
+  answer.textContent = "Thinking… (Claude is writing SQL and Athena is running it, about 5–10 seconds)";
+  try {
+    const res = await fetch(API_URL + "/ask", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question })
+    });
+    if (res.status === 429) throw new Error("Too many requests right now. Please wait a moment and try again.");
+    if (!res.ok) throw new Error("The assistant could not answer that (HTTP " + res.status + "). Try rephrasing.");
+    const data = await res.json();
+    if (data.error) throw new Error(data.error);
+    answer.textContent = data.answer;
+    $("sql").textContent = data.sql;
+    $("sql-box").hidden = false;
+  } catch (err) {
+    answer.textContent = err.message;
+    answer.classList.add("error");
+  } finally {
+    $("ask").disabled = false;
+  }
+}
+
+$("ask").addEventListener("click", ask);
+$("q").addEventListener("input", () => $("answer").classList.remove("error"));
+document.querySelectorAll("button.chip").forEach(b =>
+  b.addEventListener("click", () => { $("q").value = b.dataset.q; ask(); }));
+
+loadDashboard();
+</script>
+</body>
+</html>

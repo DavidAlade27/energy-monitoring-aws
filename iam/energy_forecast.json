@@ -1,0 +1,64 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "RunAthena",
+      "Effect": "Allow",
+      "Action": [
+        "athena:StartQueryExecution",
+        "athena:GetQueryExecution",
+        "athena:GetQueryResults"
+      ],
+      "Resource": "arn:aws:athena:eu-north-1:ACCOUNT_ID:workgroup/primary"
+    },
+    {
+      "Sid": "ReadCatalog",
+      "Effect": "Allow",
+      "Action": [
+        "glue:GetDatabase",
+        "glue:GetTable",
+        "glue:GetPartition",
+        "glue:GetPartitions"
+      ],
+      "Resource": [
+        "arn:aws:glue:eu-north-1:ACCOUNT_ID:catalog",
+        "arn:aws:glue:eu-north-1:ACCOUNT_ID:database/energy_db",
+        "arn:aws:glue:eu-north-1:ACCOUNT_ID:table/energy_db/*"
+      ]
+    },
+    {
+      "Sid": "ListBucket",
+      "Effect": "Allow",
+      "Action": [
+        "s3:ListBucket",
+        "s3:GetBucketLocation"
+      ],
+      "Resource": "arn:aws:s3:::energy-datalake-davos-2026"
+    },
+    {
+      "Sid": "ReadModelAndReadings",
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": [
+        "arn:aws:s3:::energy-datalake-davos-2026/models/*",
+        "arn:aws:s3:::energy-datalake-davos-2026/processed/readings/*"
+      ]
+    },
+    {
+      "Sid": "AthenaResults",
+      "Effect": "Allow",
+      "Action": [
+        "s3:GetObject",
+        "s3:PutObject",
+        "s3:AbortMultipartUpload"
+      ],
+      "Resource": "arn:aws:s3:::energy-datalake-davos-2026/athena-results/*"
+    },
+    {
+      "Sid": "WriteForecasts",
+      "Effect": "Allow",
+      "Action": "s3:PutObject",
+      "Resource": "arn:aws:s3:::energy-datalake-davos-2026/processed/forecasts/*"
+    }
+  ]
+}
