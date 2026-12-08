@@ -144,4 +144,4 @@ V E Sathishkumar, M Lee, J Lim, Y Kim, C Shin, J Park, Y Cho, *Steel Industry En
 
 ## Author
 
-David Alade · [LinkedIn](https://www.linkedin.com/in/www.linkedin.com/in/david-alade-36887b182) · AWS Certified Solutions Architect – Associate
+David Alade · [LinkedIn](https://www.linkedin.com/in/david-alade-36887b182) · AWS Certified Solutions Architect – Associate
